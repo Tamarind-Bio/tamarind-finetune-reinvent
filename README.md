@@ -32,7 +32,7 @@ Inputs
 `termination` `simple` or `plateau`. A scoring component is `{"type": "QED", "enabled": true, "weight": 0.6}`, plus
 `"transform"` (`none`, `sigmoid`, `double_sigmoid`, `left_step`, `right_step`, `step`, `reverse_sigmoid`,
 `exponential_decay`, `symmetric_exponential_decay`) with its `low` / `high` / `k` / `target`, and `"filter": true` for a
-hard filter (step transforms only). Allowed types: `QED`, `MolecularWeight`, `SlogP`, `TPSA`, `GraphLength`,
+hard filter (step transforms only); both apply to the numeric types only, see "Inherited behaviour worth knowing". Allowed types: `QED`, `MolecularWeight`, `SlogP`, `TPSA`, `GraphLength`,
 `NumAtomStereoCenters`, `NumRings`, `NumAromaticRings`, `NumAliphaticRings`, `NumRotBond`, `HBondDonors`,
 `HBondAcceptors`, `NumHeavyAtoms`, `NumHeteroAtoms`, `Csp3`, `LargestRingSize`, `MolVolume`, `SAScore`,
 `RDKitDescriptors` (needs `"descriptor"`), `TanimotoSimilarity` and `PathFPSimilarity` (need `"smiles"`),
@@ -107,7 +107,9 @@ model's database row). Models trained by this tool only; sampling from the base 
 The port does not fix these (they are properties of the built-in tool): the transfer-learning validation split is
 random and **unseeded** (a single molecule is used for both training and validation); RL runs **before** transfer
 learning; the RL learning rate `rate` is not used by transfer learning; and for `mol2mol`, `libinvent`, `linkinvent` and
-`pepinvent` the training CSV is never trained on.
+`pepinvent` the training CSV is never trained on. A `transform` or `"filter": true` on
+`TanimotoSimilarity`, `PathFPSimilarity`, `GroupCount`, `MatchingSubstructure` or `custom_alerts` is ignored without a warning (the
+component is scored as it comes): the built-in form offers no transform for those types and its backend skips them.
 
 ## Upstream and licences
 
