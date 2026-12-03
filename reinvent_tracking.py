@@ -119,15 +119,24 @@ class Tracker:
         metrics = tl_metrics(record)
         tm_track.log(metrics, step=step)
         clean = tm_track.numeric(metrics)
-        if "val/nll" in clean and self.best.update(clean, step) and self.checkpoint_tl:
-            self.best_train_nll = clean.get("train/nll")
-            self._checkpoint(step, epoch, clean, record.get("model_path"))
+        if "val/nll" not in clean:
+            return
+        # `best` (what finish() reports as the final score) must describe a checkpoint that exists: an epoch whose model file is
+        # missing or whose save fails is not the best, so it neither blocks later epochs nor is scored. Best.update commits as it
+        # compares, so take it back when the checkpoint fails.
+        previous = (self.best.value, self.best.step)
+        if self.best.update(clean, step) and self.checkpoint_tl:
+            if self._checkpoint(step, epoch, clean, record.get("model_path")):
+                self.best_train_nll = clean.get("train/nll")
+            else:
+                self.best.value, self.best.step = previous
 
-    def _checkpoint(self, step: int, epoch: int, metrics: Mapping[str, float], model_path: Any) -> None:
+    def _checkpoint(self, step: int, epoch: int, metrics: Mapping[str, float], model_path: Any) -> bool:
+        """Record this epoch's model as a checkpoint; True when it was saved, False (with a warning) when it was not."""
         source = self.work_dir / str(model_path or "")
         if not model_path or not source.is_file():
             _warn(f"epoch {epoch}: REINVENT reported model_path={model_path!r} but no such file; no checkpoint")
-            return
+            return False
         sidecar = {**self.sidecar, "stage": "transfer_learning", "epoch": epoch, "step": step,
                    "modelFile": MODEL_FILENAME}
         try:
@@ -136,6 +145,8 @@ class Tracker:
             self.n_checkpoints += 1
         except Exception as exc:  # noqa: BLE001 - a failed checkpoint must not stop REINVENT
             _warn(f"epoch {epoch}: checkpoint failed: {exc}")
+            return False
+        return True
 
 
 class _Handler(BaseHTTPRequestHandler):

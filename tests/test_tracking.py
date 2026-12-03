@@ -90,3 +90,37 @@ def test_a_bad_report_never_breaks_the_reply(run_dir):
         # a TL record whose chkpt is missing is reported, answered, and simply has no checkpoint
         assert post(responder.url, tl(1, 30.0, "missing.chkpt")) == 200
     assert tracker.n_checkpoints == 0
+
+
+@pytest.mark.parametrize("mode", ["no model file", "the save raises"])
+@pytest.mark.parametrize(
+    ("validation", "failing", "best", "saved"),
+    [
+        pytest.param([40.0, 30.0, 35.0], {2}, (35.0, 3), [1, 3], id="the best epoch fails after an earlier success"),
+        pytest.param([40.0, 35.0], {1}, (35.0, 2), [2], id="the first epoch fails"),
+        pytest.param([40.0, 30.0], {1, 2}, (None, None), [], id="every epoch fails"),
+    ],
+)
+def test_an_epoch_whose_checkpoint_fails_is_not_the_best(run_dir, monkeypatch, mode, validation, failing, best, saved):
+    """`best` is what finish() scores and what later epochs are compared with, so it must only ever hold an epoch that was saved: an
+    unavailable epoch neither blocks the later (still better than the saved) epochs nor gets its metrics logged as the final score."""
+    real = rtk.tm_track.save_checkpoint
+
+    def save_checkpoint(step, metrics, save_fn, sidecar=None, **kwargs):
+        if mode == "the save raises" and step in failing:
+            raise OSError("no space left on device")
+        return real(step, metrics, save_fn, sidecar, **kwargs)
+
+    monkeypatch.setattr(rtk.tm_track, "save_checkpoint", save_checkpoint)
+    tracker = rtk.Tracker(run_dir / "work", {"modelType": "reinvent"})
+    for epoch, value in enumerate(validation, 1):
+        if not (mode == "no model file" and epoch in failing):
+            (run_dir / "work" / f"m.{epoch}.chkpt").write_text(f"epoch {epoch}")
+        tracker.handle(tl(epoch, value, f"m.{epoch}.chkpt"))
+
+    assert (tracker.best.value, tracker.best.step) == best
+    assert tracker.n_checkpoints == len(saved)
+    assert tracker.best_train_nll == (None if not saved else 40.0 - saved[-1])  # the saved best epoch's training NLL, never a failed one's
+    path = run_dir / "run" / "checkpoints.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    assert [r["step"] for r in records] == saved
