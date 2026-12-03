@@ -63,6 +63,23 @@ def tl_metrics(record: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _discard(directory: Path) -> None:
+    """Empty a checkpoint directory whose save failed.
+
+    tm.checkpoint recorded the directory, with this epoch's (better) val/nll, before the save ran, and the platform registers the best
+    recorded directory that still holds a file. A half-copied reinvent.model, or a whole model whose sidecar write failed, would
+    therefore be registered instead of the last good checkpoint; an empty directory is not a candidate (the SDK prunes it too).
+    """
+    try:
+        for child in directory.iterdir():
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+    except OSError as exc:
+        _warn(f"could not clear the failed checkpoint {directory}: {exc}")
+
+
 class Tracker:
     """The state behind the endpoint: one step clock over the RL stages and then the TL epochs."""
 
@@ -139,12 +156,19 @@ class Tracker:
             return False
         sidecar = {**self.sidecar, "stage": "transfer_learning", "epoch": epoch, "step": step,
                    "modelFile": MODEL_FILENAME}
+        made: list[Path] = []
+
+        def save(path: Path) -> None:
+            made.append(Path(path))  # noted before the copy, so a copy that dies part-way is cleaned up too
+            shutil.copyfile(source, Path(path) / MODEL_FILENAME)
+
         try:
-            tm_track.save_checkpoint(
-                step, metrics, lambda path: shutil.copyfile(source, Path(path) / MODEL_FILENAME), sidecar)
+            tm_track.save_checkpoint(step, metrics, save, sidecar)
             self.n_checkpoints += 1
         except Exception as exc:  # noqa: BLE001 - a failed checkpoint must not stop REINVENT
             _warn(f"epoch {epoch}: checkpoint failed: {exc}")
+            for directory in made:
+                _discard(directory)
             return False
         return True
 

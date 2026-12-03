@@ -92,7 +92,19 @@ def test_a_bad_report_never_breaks_the_reply(run_dir):
     assert tracker.n_checkpoints == 0
 
 
-@pytest.mark.parametrize("mode", ["no model file", "the save raises"])
+def _chosen_checkpoint(run_dir):
+    """The checkpoint the platform would register: the best recorded directory (by the objective) that still holds a file."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("check_conformance", ROOT / "dev" / "check_conformance.py")
+    checker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(checker)
+    path = run_dir / "run" / "checkpoints.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    return checker.chosen_checkpoint(records, ("val/nll", "min"), run_dir / "run")
+
+
+@pytest.mark.parametrize("mode", ["no model file", "the save raises", "the copy dies part-way", "the sidecar write fails"])
 @pytest.mark.parametrize(
     ("validation", "failing", "best", "saved"),
     [
@@ -101,17 +113,39 @@ def test_a_bad_report_never_breaks_the_reply(run_dir):
         pytest.param([40.0, 30.0], {1, 2}, (None, None), [], id="every epoch fails"),
     ],
 )
-def test_an_epoch_whose_checkpoint_fails_is_not_the_best(run_dir, monkeypatch, mode, validation, failing, best, saved):
+def test_an_epoch_whose_checkpoint_fails_is_not_the_best_and_leaves_nothing_to_register(
+    run_dir, monkeypatch, mode, validation, failing, best, saved
+):
     """`best` is what finish() scores and what later epochs are compared with, so it must only ever hold an epoch that was saved: an
-    unavailable epoch neither blocks the later (still better than the saved) epochs nor gets its metrics logged as the final score."""
-    real = rtk.tm_track.save_checkpoint
+    unavailable epoch neither blocks the later (still better than the saved) epochs nor gets its metrics logged as the final score.
+    And tm.checkpoint has already recorded the failed epoch's directory with its (better) val/nll, so whatever the failed save left in
+    it (half a model, or a whole model without its sidecar) would be registered instead of the last good checkpoint: nothing may stay."""
+    import errno
+    import shutil
+
+    monkeypatch.setenv("TAMARIND_OBJECTIVE", json.dumps({"metric": "val/nll", "mode": "min"}))
+    real_save, real_copy, real_sidecar = rtk.tm_track.save_checkpoint, shutil.copyfile, rtk.tm_track.write_sidecar
 
     def save_checkpoint(step, metrics, save_fn, sidecar=None, **kwargs):
         if mode == "the save raises" and step in failing:
             raise OSError("no space left on device")
-        return real(step, metrics, save_fn, sidecar, **kwargs)
+        return real_save(step, metrics, save_fn, sidecar, **kwargs)
+
+    def copyfile(src, dst, **kwargs):
+        if mode == "the copy dies part-way" and int(Path(src).name.split(".")[1]) in failing:
+            Path(dst).write_text("half a mod")  # the bytes that made it before the disk filled
+            raise OSError(errno.ENOSPC, "no space left on device")
+        return real_copy(src, dst, **kwargs)
+
+    def write_sidecar(directory, payload, *args, **kwargs):
+        if mode == "the sidecar write fails" and payload["epoch"] in failing:
+            (Path(directory) / "tamarind_sidecar.json").write_text("{")  # the model is whole; the sidecar is not
+            raise OSError(errno.EROFS, "read-only file system")
+        return real_sidecar(directory, payload, *args, **kwargs)
 
     monkeypatch.setattr(rtk.tm_track, "save_checkpoint", save_checkpoint)
+    monkeypatch.setattr(rtk.shutil, "copyfile", copyfile)
+    monkeypatch.setattr(rtk.tm_track, "write_sidecar", write_sidecar)
     tracker = rtk.Tracker(run_dir / "work", {"modelType": "reinvent"})
     for epoch, value in enumerate(validation, 1):
         if not (mode == "no model file" and epoch in failing):
@@ -121,6 +155,11 @@ def test_an_epoch_whose_checkpoint_fails_is_not_the_best(run_dir, monkeypatch, m
     assert (tracker.best.value, tracker.best.step) == best
     assert tracker.n_checkpoints == len(saved)
     assert tracker.best_train_nll == (None if not saved else 40.0 - saved[-1])  # the saved best epoch's training NLL, never a failed one's
-    path = run_dir / "run" / "checkpoints.jsonl"
-    records = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
-    assert [r["step"] for r in records] == saved
+    chosen = _chosen_checkpoint(run_dir)
+    if not saved:
+        assert chosen is None, chosen  # nothing registers: finish() ships the last epoch instead
+        return
+    directory = Path(chosen[0])
+    expected = min(saved, key=lambda epoch: validation[epoch - 1])  # the best epoch that was SAVED
+    assert (directory / rtk.MODEL_FILENAME).read_text() == f"epoch {expected}"  # a whole model, not a partial one
+    assert json.loads((directory / "tamarind_sidecar.json").read_text())["epoch"] == expected  # and its sidecar is there

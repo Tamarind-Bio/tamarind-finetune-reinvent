@@ -105,7 +105,9 @@ model's database row). Models trained by this tool only; sampling from the base 
 ## Inherited behaviour worth knowing
 
 The port does not fix these (they are properties of the built-in tool): the transfer-learning validation split is
-random and **unseeded** (a single molecule is used for both training and validation); RL runs **before** transfer
+random and **unseeded** (a single molecule is used for both training and validation, and a SMILES that repeats in your CSV, or
+standardizes to the same molecule as another, can land in both files, so `val/nll` is then not fully held out: deduplicate your CSV
+first); RL runs **before** transfer
 learning; the RL learning rate `rate` is not used by transfer learning; and for `mol2mol`, `libinvent`, `linkinvent` and
 `pepinvent` the training CSV is never trained on. A `transform` or `"filter": true` on
 `TanimotoSimilarity`, `PathFPSimilarity`, `GroupCount`, `MatchingSubstructure` or `custom_alerts` is ignored without a warning (the
