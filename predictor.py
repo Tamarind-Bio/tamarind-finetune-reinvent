@@ -21,7 +21,7 @@ from pathlib import Path
 import tamarind as tm
 
 import reinvent_toml as rt
-from reinvent_tracking import MODEL_FILENAME
+from reinvent_tracking import MODEL_FILENAME, reinvent_env
 
 SIDECAR_NAME = "tamarind_sidecar.json"
 
@@ -119,8 +119,7 @@ class ReinventPredictor:
             rt.write_sampling_toml(toml, self.model_file, num_designs)
 
         exe = shutil.which("reinvent") or str(Path(sys.executable).with_name("reinvent"))
-        env = {**os.environ, "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}
-        proc = subprocess.run([exe, "-l", "sampling.log", "sampling.toml"], cwd=work, env=env, check=False)
+        proc = subprocess.run([exe, "-l", "sampling.log", "sampling.toml"], cwd=work, env=reinvent_env(), check=False)
         log = work / "sampling.log"
         text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
         print(f"=== sampling.log ===\n{text}", flush=True)

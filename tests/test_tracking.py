@@ -1,6 +1,9 @@
 """The [responder] receiver: REINVENT's records in, platform metrics and checkpoints out."""
 
+import getpass
 import json
+import os
+import pwd
 import re
 import sys
 import urllib.request
@@ -163,3 +166,22 @@ def test_an_epoch_whose_checkpoint_fails_is_not_the_best_and_leaves_nothing_to_r
     expected = min(saved, key=lambda epoch: validation[epoch - 1])  # the best epoch that was SAVED
     assert (directory / rtk.MODEL_FILENAME).read_text() == f"epoch {expected}"  # a whole model, not a partial one
     assert json.loads((directory / "tamarind_sidecar.json").read_text())["epoch"] == expected  # and its sidecar is there
+
+
+@pytest.mark.parametrize("present", [{}, {"USER": "someone"}, {"LOGNAME": "someone"}])
+def test_reinvent_always_finds_a_user_name_when_the_uid_has_no_passwd_entry(monkeypatch, present):
+    """Staging 2026-12-03: the EKS pod runs as uid 1000 with no passwd entry, and REINVENT's start-up getpass.getuser()
+    died with KeyError before the predictor read its configuration."""
+    for name in rtk.USER_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    for name, value in present.items():
+        monkeypatch.setenv(name, value)
+
+    def no_entry(uid):
+        raise KeyError(f"getpwuid(): uid not found: {uid}")
+
+    monkeypatch.setattr(pwd, "getpwuid", no_entry)
+    env = rtk.reinvent_env()
+    monkeypatch.setattr(os, "environ", env)  # what the child process sees; getpass reads os.environ
+    assert getpass.getuser() == next(iter(present.values()), "tamarind")
+    assert env["NO_PROXY"] == "127.0.0.1,localhost" and env["no_proxy"] == "127.0.0.1,localhost"

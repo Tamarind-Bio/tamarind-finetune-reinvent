@@ -28,7 +28,7 @@ import tamarind as tm
 
 import reinvent_toml as rt
 import tm_track
-from reinvent_tracking import MODEL_FILENAME, Responder, Tracker
+from reinvent_tracking import MODEL_FILENAME, Responder, Tracker, reinvent_env
 
 TOOL = "reinvent-finetune"
 
@@ -233,8 +233,7 @@ def last_stage_checkpoint(out_dir: Path) -> str | None:
 
 def run_reinvent(out_dir: Path, toml_name: str, log_name: str, label: str) -> None:
     exe = shutil.which("reinvent") or str(Path(sys.executable).with_name("reinvent"))
-    env = {**os.environ, "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}
-    proc = subprocess.run([exe, "-l", log_name, toml_name], cwd=out_dir, env=env, check=False)
+    proc = subprocess.run([exe, "-l", log_name, toml_name], cwd=out_dir, env=reinvent_env(), check=False)
     log = out_dir / log_name
     text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
     print(f"=== {log_name} ===\n{text}", flush=True)
