@@ -1,0 +1,82 @@
+{
+  "displayName": "REINVENT4 Finetuning",
+  "description": "Finetune a REINVENT4 molecule generator on your own SMILES and a scoring objective (reinforcement learning with the stages you define, then supervised transfer learning for the de novo model), watch the live curves, and sample molecules from the trained model.",
+  "gpuType": "L40S",
+  "memory": "24Gi",
+  "cpu": 3,
+  "homeDiskGi": 30,
+  "inputs": [
+    {
+      "name": "modelType",
+      "displayName": "Model type",
+      "type": "dropdown",
+      "options": ["reinvent", "mol2mol", "libinvent", "linkinvent", "pepinvent"],
+      "default": "reinvent",
+      "descr": "Which base prior your finetuned model starts from. 'reinvent' samples molecules from scratch (de novo). 'mol2mol' generates analogs of your inputs. 'libinvent' fills R-groups on scaffolds you provide. 'linkinvent' connects two warheads with a linker. 'pepinvent' fills masked positions in peptides, including non-natural amino acids."
+    },
+    {
+      "name": "priorVariant",
+      "displayName": "Base model",
+      "type": "dropdown",
+      "options": ["standard", "pubchem"],
+      "default": "standard",
+      "descr": "Standard: the original REINVENT4 prior, trained on ChEMBL. PubChem: a prior trained on the broader PubChem collection (a transformer for libinvent and linkinvent). Not available for pepinvent."
+    },
+    {
+      "name": "data",
+      "displayName": "Training data (CSV)",
+      "type": "file",
+      "extension": ["csv"],
+      "descr": "CSV of SMILES you want the model to specialize on, with a header row. Required for model type reinvent, where it drives the supervised transfer-learning pass (run after the RL stages, on the RL result); the other model types do not train on it."
+    },
+    {
+      "name": "smilesCol",
+      "displayName": "SMILES column",
+      "type": "text",
+      "default": "SMILES",
+      "descr": "Which column of the CSV holds the SMILES strings."
+    },
+    {
+      "name": "rlSmilesFile",
+      "displayName": "RL input SMILES",
+      "type": "file",
+      "extension": ["smi"],
+      "descr": "Required for every model type except reinvent. SMILES input for the RL loop: mol2mol = one reference SMILES per row; libinvent = scaffolds with attachment points; linkinvent = warhead pairs separated by '|'; pepinvent = one masked peptide per row in CHUCKLES notation, with '?' marking the positions to design."
+    },
+    {
+      "name": "stages",
+      "displayName": "RL stages (JSON)",
+      "type": "file",
+      "extension": ["json"],
+      "descr": "A JSON list of reinforcement-learning stages that shape the model toward your scoring objective. Each stage: {\"max_steps\": 300, \"min_steps\": 0, \"max_score\": 1.0, \"termination\": \"simple\" or \"plateau\", \"scoringComponents\": [{\"type\": \"QED\", \"enabled\": true, \"weight\": 0.6, \"transform\": \"none\"}, ...]}. Leave empty to run the built-in default objective (custom alerts, QED, stereo centers) for 'max_steps' steps."
+    },
+    {
+      "name": "diversityFilter",
+      "displayName": "Diversity filter (JSON)",
+      "type": "file",
+      "extension": ["json"],
+      "descr": "Optional JSON object, for example {\"enabled\": true, \"type\": \"IdenticalMurckoScaffold\", \"bucket_size\": 25, \"minscore\": 0.4}. Penalizes molecules that look like ones already generated, so the RL loop does not collapse onto one motif."
+    },
+    {
+      "name": "inception",
+      "displayName": "Inception memory (JSON)",
+      "type": "file",
+      "extension": ["json"],
+      "descr": "Optional JSON object, for example {\"enabled\": true, \"memory_size\": 50, \"sample_size\": 10}. Replay memory that stores top-scoring molecules during RL and mixes them back into each batch."
+    },
+    {
+      "name": "inceptionSmilesFile",
+      "displayName": "Inception seed SMILES",
+      "type": "file",
+      "extension": ["smi"],
+      "descr": "Optional seed molecules for the inception memory (one SMILES per row). Used only when the inception JSON is enabled."
+    },
+    {
+      "name": "modelFile",
+      "displayName": "Parent model (optional)",
+      "type": "file",
+      "extension": ["model", "chkpt", "prior"],
+      "descr": "Optional: a REINVENT4 model file to use as the RL agent instead of the base prior (for example reinvent.model from an earlier run of this tool). It must match the model type."
+    }
+  ]
+}

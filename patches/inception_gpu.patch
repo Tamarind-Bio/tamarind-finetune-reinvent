@@ -1,0 +1,28 @@
+--- a/reinvent/runmodes/RL/memories/inception.py
++++ b/reinvent/runmodes/RL/memories/inception.py
+@@ -212,7 +212,11 @@
+                 current_agent_nlls = lls if isinstance(lls, torch.Tensor) else lls.likelihood
+                 current_agent_lls = -current_agent_nlls.cpu()
+ 
+-            stored = torch.tensor(stored_agent_lls, dtype=current_agent_lls.dtype)
++            # Tamarind patch: build on the same (CPU) device as current_agent_lls; the default
++            # device is the GPU under REINVENT, which made every GPU run with IS sampling crash.
++            stored = torch.tensor(
++                stored_agent_lls, dtype=current_agent_lls.dtype, device=current_agent_lls.device
++            )
+             # IS weight: exp(log P_current - log P_stored)
+             log_weights = (current_agent_lls - stored) / self.is_weight_temperature
+             if self.is_weight_clip is not None:
+@@ -287,6 +291,12 @@
+         :returns: (num_new_added, num_evicted)
+         """
+ 
++        # Tamarind patch: keep the memory on the host. With an intrinsic reward the scores (and
++        # always the log-likelihoods) arrive as GPU tensors, which np.array() below can't take.
++        scores, lls, agent_lls = (
++            x.detach().cpu().numpy() if isinstance(x, torch.Tensor) else x for x in (scores, lls, agent_lls)
++        )
++
+         if agent_lls is None:
+             agent_lls = lls  # prior lls used as proxy (e.g. for seed SMILES)
+ 
