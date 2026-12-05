@@ -33,7 +33,7 @@ RUN mkdir -p /opt/reinvent4-src \
 # commit of the public repo (PyPI 0.7.1 lacks tm.log_dataset).
 RUN pip install \
         tomli_w==1.2.0 \
-        https://github.com/Tamarind-Bio/tamarind-cli/archive/23aa8b33d5e0af24c53518a4eb9739329696eecf.tar.gz
+        https://github.com/Tamarind-Bio/tamarind-cli/archive/c8aca7ebf7a488032334caa7f3eb719caeb75183.tar.gz
 
 # Prior models, baked at /opt/reinvent/priors (REINVENT_PRIOR_DIR). Same files and md5 sums as the built-in image:
 # the four "standard" priors from the REINVENT4 v4.5.11 tag, the PubChem priors and pepinvent from the REINVENT4
