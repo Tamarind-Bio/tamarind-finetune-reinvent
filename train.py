@@ -277,6 +277,9 @@ def run(hp: dict) -> None:
         "priorVariant": cfg["priorVariant"],
         "reinventVersion": reinvent_version(),
     }
+    # The baked prior the RL stage starts from and stays anchored to, named as REINVENT4 publishes the file. A parent
+    # model (modelFile) only replaces the agent: the prior_file in stage1.toml is this one either way.
+    tm.base_model(Path(rt.resolve_prior(model_type, cfg["priorVariant"])).name)
     tracker = Tracker(out_dir, sidecar, total_rl_steps=total_rl_steps(cfg), checkpoint_tl=do_tl)
 
     with Responder(tracker) as responder:
