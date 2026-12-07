@@ -1,7 +1,9 @@
 """The [responder] receiver: REINVENT's records in, platform metrics and checkpoints out."""
 
 import getpass
+import importlib.util
 import json
+import logging
 import os
 import pwd
 import re
@@ -185,3 +187,40 @@ def test_reinvent_always_finds_a_user_name_when_the_uid_has_no_passwd_entry(monk
     monkeypatch.setattr(os, "environ", env)  # what the child process sees; getpass reads os.environ
     assert getpass.getuser() == next(iter(present.values()), "tamarind")
     assert env["NO_PROXY"] == "127.0.0.1,localhost" and env["no_proxy"] == "127.0.0.1,localhost"
+
+
+def load_quiet_hook():
+    """rdkit_quiet/sitecustomize.py as a module. Importing it runs the hook, which does nothing without RDKit (CI has none)."""
+    path = rtk.QUIET_RDKIT_DIR / "sitecustomize.py"
+    spec = importlib.util.spec_from_file_location("rdkit_quiet_sitecustomize", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize(
+    ("message", "kept"),
+    [
+        ("[00:22:12] DEPRECATION WARNING: please use MorganGenerator", False),  # what a staging run's log was full of
+        ("DEPRECATION WARNING: please use MorganGenerator", False),
+        ("[00:22:12] SMILES Parse Error: syntax error while parsing: c1ccccc1C(", True),
+        ("[00:22:12] DEPRECATION WARNING: another function is deprecated", True),  # only the Morgan one is dropped
+        ("[00:22:12] WARNING: not removing hydrogen atom without neighbors", True),
+        ("", True),
+    ],
+)
+def test_the_rdkit_filter_drops_only_the_morgan_deprecation_warning(message, kept):
+    record = logging.LogRecord("rdkit", logging.WARNING, __file__, 0, message, None, None)
+    assert load_quiet_hook().DropMorganDeprecation().filter(record) is kept
+
+
+@pytest.mark.parametrize("pythonpath", [None, "", "/opt/extra", f"/opt/a{os.pathsep}/opt/b"])
+def test_reinvent_processes_start_with_the_rdkit_filter_ahead_of_any_existing_pythonpath(monkeypatch, pythonpath):
+    """Python imports `sitecustomize` from the first PYTHONPATH entry that has one, so ours leads and the caller's entries follow."""
+    if pythonpath is None:
+        monkeypatch.delenv("PYTHONPATH", raising=False)
+    else:
+        monkeypatch.setenv("PYTHONPATH", pythonpath)
+    quiet = str(rtk.QUIET_RDKIT_DIR)
+    assert (rtk.QUIET_RDKIT_DIR / "sitecustomize.py").is_file()
+    assert rtk.reinvent_env()["PYTHONPATH"] == os.pathsep.join(p for p in (quiet, pythonpath) if p)

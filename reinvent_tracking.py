@@ -30,6 +30,7 @@ import tm_track
 MODEL_FILENAME = "reinvent.model"  # the weights file inside every registered artifact directory
 SIDECAR_FORMAT = 1
 USER_VARIABLES = ("LOGNAME", "USER", "LNAME", "USERNAME")  # the variables getpass.getuser() reads before it asks pwd
+QUIET_RDKIT_DIR = Path(__file__).resolve().parent / "rdkit_quiet"  # holds the sitecustomize that filters one RDKit warning
 
 
 def reinvent_env() -> dict[str, str]:
@@ -38,10 +39,14 @@ def reinvent_env() -> dict[str, str]:
     NO_PROXY keeps the [responder] POSTs to 127.0.0.1 off any proxy. A user name is set when none is: REINVENT logs
     getpass.getuser() at start, which falls back to pwd.getpwuid(os.getuid()) and raises KeyError when the container's
     uid has no passwd entry, as on the platform's EKS pods (uid 1000). Measured on staging: the predictor job died with
-    `KeyError: 'getpwuid(): uid not found: 1000'` before it read its configuration."""
+    `KeyError: 'getpwuid(): uid not found: 1000'` before it read its configuration.
+
+    PYTHONPATH starts with rdkit_quiet/, whose sitecustomize drops RDKit's "please use MorganGenerator" warning, which
+    REINVENT4's own fingerprint calls print once per molecule per step (see rdkit_quiet/sitecustomize.py)."""
     env = {**os.environ, "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}
     if not any(env.get(name) for name in USER_VARIABLES):
         env["USER"] = "tamarind"
+    env["PYTHONPATH"] = os.pathsep.join(p for p in (str(QUIET_RDKIT_DIR), env.get("PYTHONPATH", "")) if p)
     return env
 
 
