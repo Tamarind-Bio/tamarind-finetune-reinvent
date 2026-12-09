@@ -20,28 +20,33 @@
       "type": "dropdown",
       "options": ["standard", "pubchem"],
       "default": "standard",
-      "descr": "Standard: the original REINVENT4 prior, trained on ChEMBL. PubChem: a prior trained on the broader PubChem collection (a transformer for libinvent and linkinvent). Not available for pepinvent."
+      "descr": "Standard: the original REINVENT4 prior, trained on ChEMBL. PubChem: a prior trained on the broader PubChem collection (a transformer for libinvent and linkinvent). Not available for pepinvent.",
+      "conditionals": [{"otherSettingName": "modelType", "otherSettingValue": "pepinvent", "checkType": "not-equals"}],
+      "optionsDescr": {"standard": {"displayName": "Standard (ChEMBL)"}, "pubchem": {"displayName": "PubChem"}}
     },
     {
       "name": "data",
       "displayName": "Training data (CSV)",
       "type": "file",
       "extension": ["csv"],
-      "descr": "CSV of SMILES you want the model to specialize on, with a header row. Required for model type reinvent, where it drives the supervised transfer-learning pass (run after the RL stages, on the RL result); the other model types do not train on it."
+      "descr": "CSV of SMILES you want the model to specialize on, with a header row. Required for model type reinvent, where it drives the supervised transfer-learning pass (run after the RL stages, on the RL result); the other model types do not train on it.",
+      "example": "reinvent-finetune-example.csv"
     },
     {
       "name": "smilesCol",
       "displayName": "SMILES column",
-      "type": "text",
+      "type": "column",
       "default": "SMILES",
-      "descr": "Which column of the CSV holds the SMILES strings."
+      "descr": "Which column of the CSV holds the SMILES strings.",
+      "example": "SMILES"
     },
     {
       "name": "rlSmilesFile",
       "displayName": "RL input SMILES",
       "type": "file",
       "extension": ["smi"],
-      "descr": "Required for every model type except reinvent. SMILES input for the RL loop: mol2mol = one reference SMILES per row; libinvent = scaffolds with attachment points; linkinvent = warhead pairs separated by '|'; pepinvent = one masked peptide per row in CHUCKLES notation, with '?' marking the positions to design."
+      "descr": "Required for every model type except reinvent. SMILES input for the RL loop: mol2mol = one reference SMILES per row; libinvent = scaffolds with attachment points; linkinvent = warhead pairs separated by '|'; pepinvent = one masked peptide per row in CHUCKLES notation, with '?' marking the positions to design.",
+      "conditionals": [{"otherSettingName": "modelType", "otherSettingValue": "reinvent", "checkType": "not-equals"}]
     },
     {
       "name": "stages",
