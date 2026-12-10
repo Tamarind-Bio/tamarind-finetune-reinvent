@@ -67,24 +67,28 @@ TOOL = "reinvent-finetune"
             description="Passes through your training CSV in the supervised transfer-learning stage. Applies to "
             "model type reinvent only.",
             display_name="Fine-tuning epochs",
+            conditionals=[{"otherSettingName": "modelType", "checkType": "equals", "otherSettingValue": "reinvent"}],
         ),
         "standardize_smiles": tm.Bool(
             True,
             description="Rewrite input SMILES to their canonical form before fine-tuning. Applies to model type "
             "reinvent only.",
             display_name="Canonicalize SMILES",
+            conditionals=[{"otherSettingName": "modelType", "checkType": "equals", "otherSettingValue": "reinvent"}],
         ),
         "randomize_smiles": tm.Bool(
             True,
             description="Augment training data with randomized SMILES orderings for each molecule. Applies to "
             "model type reinvent only.",
             display_name="Randomize SMILES (augment)",
+            conditionals=[{"otherSettingName": "modelType", "checkType": "equals", "otherSettingValue": "reinvent"}],
         ),
         "internal_diversity": tm.Bool(
             False,
             description="Computes the internal diversity of the molecules sampled at each reported epoch. It does "
             "NOT deduplicate the training set (REINVENT always removes duplicates). Model type reinvent only.",
             display_name="Report internal diversity",
+            conditionals=[{"otherSettingName": "modelType", "checkType": "equals", "otherSettingValue": "reinvent"}],
         ),
     },
     objective=("val/nll", "min"),
