@@ -37,11 +37,13 @@ RUN pip install \
 
 # Prior models, baked at /opt/reinvent/priors (REINVENT_PRIOR_DIR). Same files and md5 sums as the built-in image:
 # the four "standard" priors from the REINVENT4 v4.5.11 tag, the PubChem priors and pepinvent from the REINVENT4
-# prior-model release (Zenodo record 20701824, Apache-2.0). Every file is md5-checked, so a moved or replaced upload
-# fails the build instead of shipping different weights.
+# prior-model release (Zenodo record 20701824, Apache-2.0). Those five are fetched from this repository's `priors`
+# branch, a byte-identical mirror at a pinned commit, because some networks block zenodo.org. Every file is
+# md5-checked against the Zenodo release, so a moved or replaced file fails the build instead of shipping different
+# weights.
 RUN mkdir -p /opt/reinvent/priors && cd /opt/reinvent/priors \
     && GH="https://raw.githubusercontent.com/MolecularAI/REINVENT4/v4.5.11/priors" \
-    && ZEN="https://zenodo.org/records/20701824/files" \
+    && ZEN="https://raw.githubusercontent.com/Tamarind-Bio/tamarind-finetune-reinvent/f79745cc22dd5ea8ba2103a73003a1a80d0550be" \
     && printf '%s\n' \
         "$GH/reinvent.prior f268eb072f4fca69ca9434768d3cd461" \
         "$GH/mol2mol_medium_similarity.prior 78b75e478bfd7dcccee8ece010bc0b07" \
